@@ -34,12 +34,15 @@ type Port struct {
 // CredTest modeli
 type CredTest struct {
 	ServiceToTest string `json:"serviceToTest"`
-	IsSuccess     bool   `json:"isSucces"`
+	IsSuccess     bool   `json:"isSuccess"`
 }
 
 // AssetList modeli
 type AssetList struct {
 	TotalAssets int     `json:"total_assets"`
+	CurrentPage int     `json:"current_page"`
+	PageSize    int     `json:"page_size"`
+	TotalPages  int     `json:"total_pages"`
 	Data        []Asset `json:"data"`
 }
 
@@ -213,25 +216,62 @@ func main() {
 	// /assets endpointi
 	r.GET("/assets", func(c *gin.Context) {
 		sizeParam := c.Query("size")
-		var size int
+		pageParam := c.Query("page")
+		
+		var size int = 10 // default page size
+		var page int = 1  // default page number
 		var err error
 
+		// Parse size parameter
 		if sizeParam != "" {
 			size, err = strconv.Atoi(sizeParam)
 			if err != nil || size < 1 {
-				c.JSON(http.StatusBadRequest, Error{Message: "Invalid parameter"})
+				c.JSON(http.StatusBadRequest, Error{Message: "Invalid size parameter"})
 				return
 			}
-		} else {
-			size = len(assets)
 		}
 
-		if size > len(assets) {
-			size = len(assets)
+		
+		if pageParam != "" {
+			page, err = strconv.Atoi(pageParam)
+			if err != nil || page < 1 {
+				c.JSON(http.StatusBadRequest, Error{Message: "Invalid page parameter"})
+				return
+			}
 		}
+
+		totalAssets := len(assets)
+		totalPages := (totalAssets + size - 1) / size 
+		
+		// Offseti Hesablamaq
+		offset := (page - 1) * size
+		
+		// Sehifeni Check ele
+		if offset >= totalAssets && totalAssets > 0 {
+			c.JSON(http.StatusBadRequest, Error{Message: "Page out of bounds"})
+			return
+		}
+
+		// Calculate end index
+		end := offset + size
+		if end > totalAssets {
+			end = totalAssets
+		}
+
+		// Get paginated data
+		var paginatedData []Asset
+		if offset < totalAssets {
+			paginatedData = assets[offset:end]
+		} else {
+			paginatedData = []Asset{}
+		}
+
 		response := AssetList{
-			TotalAssets: len(assets),
-			Data:        assets[:size],
+			TotalAssets: totalAssets,
+			CurrentPage: page,
+			PageSize:    size,
+			TotalPages:  totalPages,
+			Data:        paginatedData,
 		}
 
 		c.JSON(http.StatusOK, response)
